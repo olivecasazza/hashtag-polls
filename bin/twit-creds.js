@@ -1,9 +1,9 @@
 module.exports = {
-    twitterCreds: {
-        consumer_key: '',
-        consumer_secret: '',
-        access_token: '',
-        access_token_secret: '',
+    twitterCreds = {
+        consumer_key: 'REDACTED',
+        consumer_secret: 'REDACTED',
+        access_token: 'REDACTED',
+        access_token_secret: 'REDACTED',
     }
 };
 
