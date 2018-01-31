@@ -1,136 +1,108 @@
-const cron = require('node-cron');
-const mongoose = require('mongoose')
-const Twit = require('twit')
+function main() {
+    const cron = require('node-cron');
+    const mongoose = require('mongoose')
+    const Twit = require('twit')
 
-const T = new Twit({
-    consumer_key: 'REDACTED',
-    consumer_secret: 'REDACTED',
-    access_token: 'REDACTED',
-    access_token_secret: 'REDACTED',
-});
-
-Campaign = require('../models/campaign');
-const db = mongoose.connection;
-mongoose.connect('mongodb://localhost/campaign-list');
-
-
-//run immediately 
-Campaign.getCampaigns((err, campaigns) => {
-    if (err)
-        throw err;
-    campaigns.forEach(campaign => {
-        try {
-            search_for_tweets(campaign);
-        } catch (error) {
-            console.log("error encountered");
-        }
+    const T = new Twit({
+        consumer_key: 'REDACTED',
+        consumer_secret: 'REDACTED',
+        access_token: 'REDACTED',
+        access_token_secret: 'REDACTED',
     });
-});
 
-//run every minute
-cron.schedule('* * * * *', function () {
-    console.log("Chron Job Started!")
+    Campaign = require('../models/campaign');
+    Tweet = require('../models/tweet');
+    const db = mongoose.connection;
+    mongoose.connect('mongodb://localhost/campaign-list');
+
+    //run immediately 
     Campaign.getCampaigns((err, campaigns) => {
         if (err)
             throw err;
         campaigns.forEach(campaign => {
-            try {
-                search_for_tweets(campaign);
-            } catch (error) {
-                console.log("error encountered");
-            }
-        });
-    });
-});
-
-//main search using twit api - writes new tweets to db
-function search_for_tweets(campaign) {
-    console.log("\nsearch ran for " + campaign.campaign_name + ": ids/tags : " + campaign.campaign_tags);
-    let current_tweet_ids = campaign.tweets.map(tweet => {
-        return tweet.id_str
-    });
-
-    T.get('search/tweets', {
-        q: campaign.campaign_tags
-    }, function (err, data, response) {
-
-        data.statuses.forEach(tweet => {
-            if (!current_tweet_ids.includes(tweet.id_str)) {
-                Campaign.update({
-                        "_id": campaign._id
-                    }, {
-                        "$push": {
-                            "tweets": {
-                                retweeted: tweet.retweeted,
-                                in_reply_to_status_id: tweet.in_reply_to_status_id,
-                                id_str: tweet.id_str,
-                                truncated: tweet.truncated,
-                                in_reply_to_status_id_str: tweet.in_reply_to_status_id_str,
-                                source: tweet.source,
-                                favorited: tweet.favorited,
-                                in_reply_to_user_id_str: tweet.in_reply_to_user_id_str,
-                                created_at: tweet.created_at,
-                                contributors: tweet.contributors,
-                                in_reply_to_screen_name: tweet.in_reply_to_screen_name,
-
-                                user_screen_name: tweet.user.screen_name,
-                                user_id_str: tweet.user.id_str,
-                                user_profile_background_image_url: tweet.user.user_profile_background_image_url,
-                                user_url: tweet.user.url,
-                                user_name: tweet.user.name,
-                                user_location: tweet.user.location,
-                                user_lang: tweet.user.lang,
-                                user_profile_image_url: tweet.user.profile_image_url,
-
-                                // extra parameters returned by twit api
-                                // user: {
-                                //     profile_background_image_url: tweet.user.profile_background_color,
-                                //     profile_link_color: tweet.user.profile_link_color,
-                                //     description: tweet.user.description,
-                                //     screen_name: tweet.user.screen_name,
-                                //     id_str: tweet.user.id_str,
-                                //     listed_count: tweet.user.listed_count,
-                                //     profile_background_tile: tweet.user.profile_background_tile,
-                                //     profile_sidebar_fill_color: tweet.user.profile_sidebar_fill_color,
-                                //     statuses_count: tweet.user.statuses_count,
-                                //     show_all_inline_media: tweet.user.show_all_inline_media,
-                                //     favourites_count: tweet.user.favourites_count,
-                                //     profile_sidebar_border_color: tweet.user.profile_sidebar_border_color,
-                                //     followers_count: tweet.user.followers_count,
-                                //     url: tweet.user.url,
-                                //     contributors_enabled: tweet.user.contributors_enabled,
-                                //     geo_enabled: tweet.user.geo_enabled,
-                                //     lang: tweet.user.lang,
-                                //     time_zone: tweet.user.time_zone,
-                                //     created_at: tweet.user.created_at,
-                                //     location: tweet.user.location,
-                                //     profile_background_color: tweet.user.profile_background_color,
-                                //     protected: tweet.user.protected,
-                                //     friends_count: tweet.user.friends_count,
-                                //     name: tweet.user.name,
-                                //     follow_request_sent: tweet.user.follow_request_sent,
-                                //     following: tweet.user.following,
-                                //     profile_use_background_image: tweet.user.profile_use_background_image,
-                                //     profile_text_color: tweet.user.profile_text_color,
-                                //     profile_image_url: tweet.user.profile_image_url,
-                                //     id: tweet.user.id,
-                                //     verified: tweet.user.verified,
-                                //     notifications: tweet.user.notifications,
-                                //     utc_offset: tweet.user.utc_offset
-                                // },
-
-                                geo: tweet.geo,
-                                retweet_count: tweet.retweet_count,
-                                id: tweet.id,
-                                in_reply_to_user_id: tweet.in_reply_to_user_id,
-                                text: tweet.text
-                            }
+            //get array of tweets for this campaign
+            console.log("searching for campaign id:" + campaign._id);
+            Tweet.getTweetByCampaignID(campaign._id, (err, tweet) => {
+                if (err) throw err;
+                //check if campaign has matching tweet object in database
+                if (tweet === null) {
+                    //create new db tweetlist entry if no entry
+                    let new_tweet = {
+                        "_id": campaign._id,
+                        "tweets": []
+                    };
+                    Tweet.addTweet(new_tweet, (err, tweet) => {
+                        if (err) {
+                            throw err;
                         }
-                    },
-                    function (err, callback) {
-                        if (err) console.log("Error w/ database update" + err);
+                        console.log("New Tweet Object Added: " + new_tweet._id);
+                        //run search on new tweet object
+                        main_search(campaign, tweet);
                     });
-            }
+
+
+                } else {
+                    //current tweet object found, run search on existing tweet object
+                    main_search(campaign, tweet);
+                }
+            });
         });
     });
-}
+
+
+    function main_search(campaign, tweet_list) {
+        console.log("(Campaign ID, Tweet ID)::( " + campaign._id + " || " + tweet_list._id + " )");
+        let current_tweet_ids = tweet_list.tweets.map(tweet => {
+            return tweet.id_str
+        });
+
+        T.get('search/tweets', {
+            q: campaign.campaign_tags
+        }, function (err, data, response) {
+            if (err) throw err;
+            data.statuses.forEach(tweet => {
+                if (!current_tweet_ids.includes(tweet.id_str)) {
+                    console.log("Adding new tweet to tweet-list!");
+                    Tweet.findByIdAndUpdate(tweet_list._id, {
+                            "$push": {
+                                "tweets": {
+                                    contributors: tweet.contributors,
+                                    created_at: tweet.created_at,
+                                    favorited: tweet.favorited,
+                                    geo: tweet.geo,
+                                    id: tweet.id,
+                                    id_str: tweet.id_str,
+                                    in_reply_to_screen_name: tweet.in_reply_to_screen_name,
+                                    in_reply_to_status_id: tweet.in_reply_to_status_id,
+                                    in_reply_to_status_id_str: tweet.in_reply_to_status_id_str,
+                                    in_reply_to_user_id: tweet.in_reply_to_user_id,
+                                    in_reply_to_user_id_str: tweet.in_reply_to_user_id_str,
+                                    retweet_count: tweet.retweet_count,
+                                    retweeted: tweet.retweeted,
+                                    source: tweet.source,
+                                    text: tweet.text,
+                                    truncated: tweet.truncated,
+                                    user_id_str: tweet.user.id_str,
+                                    user_lang: tweet.user.lang,
+                                    user_location: tweet.user.location,
+                                    user_name: tweet.user.name,
+                                    user_profile_background_image_url: tweet.user.user_profile_background_image_url,
+                                    user_profile_image_url: tweet.user.profile_image_url,
+                                    user_screen_name: tweet.user.screen_name,
+                                    user_url: tweet.user.url,
+                                }
+                            }
+                        }, {
+                            "new": true,
+                            "upsert": true
+                        },
+                        function (err, managerparent) {
+                            if (err) throw err;
+                        }
+                    );
+                }
+            });
+        });
+    }
+};
+main();
