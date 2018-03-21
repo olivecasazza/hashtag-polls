@@ -75,7 +75,6 @@ function script() {
         let tokens = [];
         let merged = [];
 
-
         Tweet.find({
             _campaignid: campaign._id
         }, (err, res) => {
@@ -94,6 +93,16 @@ function script() {
             let wf = new Freq(merged);
             wf.set('string')
             tokens = wf.list();
+        });
+
+        Campaign.findByIdAndUpdate(campaign._id, {
+            $set: {
+                //length of tweets array after new tweets added
+                "number_tweets": current_tweets.length,
+                "frequent_words": tokens.slice(Math.max(tokens.length - 100, 1))
+            }
+        }, (err, res) => {
+            if (err) throw err;
         });
 
 
@@ -147,16 +156,6 @@ function script() {
                     let nt = new Tweet(new_tweet);
                     nt.save((err) => {});
                 }
-            });
-            // //all new tweets pulled in, update analytics here
-            Campaign.findByIdAndUpdate(campaign._id, {
-                $set: {
-                    //length of tweets array after new tweets added
-                    "number_tweets": current_tweets.length,
-                    "frequent_words": tokens.slice(Math.max(tokens.length - 100, 1))
-                }
-            }, (err, res) => {
-                if (err) throw err;
             });
         });
     }
